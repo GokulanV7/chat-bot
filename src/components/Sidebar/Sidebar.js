@@ -51,7 +51,7 @@ const Sidebar = ({ newChat, chatHistory, onLoadChat }) => {
       style={{ width: `${sidebarWidth}px` }}
     >
       <div className="sidebar-header">
-        <h2>AI Assistant</h2>
+        <h2>AI ChatBot</h2>
       </div>
       <div className="sidebar-menu">
         <button className="new-chat-btn" onClick={newChat}>+ New Chat</button>
