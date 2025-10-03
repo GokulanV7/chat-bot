@@ -1,0 +1,142 @@
+.sidebar {
+  min-width: 200px;
+  max-width: 500px;
+  background-color: #1a1a1a;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 20px;
+  position: relative;
+  user-select: none;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sidebar-header h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.new-chat-btn {
+  background-color: #333;
+  color: #fff;
+  border: none;
+  padding: 10px 15px;
+  width: 100%;
+  text-align: left;
+  font-size: 16px;
+  border-radius: 5px;
+  margin-bottom: 20px;
+  cursor: pointer;
+}
+
+.sidebar-menu ul, .sidebar-recent ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.sidebar-menu li, .sidebar-recent li {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  transition: background-color 0.2s ease;
+}
+
+.sidebar-recent li:hover {
+  background-color: #2a2a2a;
+}
+
+.sidebar-menu a, .sidebar-recent a {
+  color: #ccc;
+  text-decoration: none;
+  font-size: 14px;
+  cursor: pointer;
+  display: block;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.sidebar-recent a:hover {
+  color: #fff;
+}
+
+.sidebar-recent .no-chats span {
+  color: #666;
+  font-style: italic;
+  font-size: 12px;
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  background-color: transparent;
+  border-right: 2px solid rgba(255, 255, 255, 0.3);
+  cursor: ew-resize;
+  z-index: 1000;
+  transition: all 0.2s ease;
+}
+
+.sidebar-resizer:hover {
+  border-right: 2px solid rgba(255, 255, 255, 0.8);
+  background-color: rgba(255, 255, 255, 0.1);
+  width: 8px;
+}
+
+.sidebar-resizer:active {
+  border-right: 2px solid #ffffff;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.sidebar-recent {
+  flex: 1;
+  overflow-y: auto;
+  margin: 20px 0;
+}
+
+.sidebar-recent h3 {
+  font-size: 16px;
+  color: #888;
+  margin-bottom: 10px;
+  position: sticky;
+  top: 0;
+  background-color: #1a1a1a;
+  padding-bottom: 5px;
+}
+
+.sidebar-recent::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-recent::-webkit-scrollbar-track {
+  background: #2a2a2a;
+  border-radius: 3px;
+}
+
+.sidebar-recent::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 3px;
+}
+
+.sidebar-recent::-webkit-scrollbar-thumb:hover {
+  background: #777;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+.user-profile {
+  border-top: 1px solid #333;
+  padding-top: 15px;
+}
+
+.user-profile p {
+  margin: 0;
+  font-size: 14px;
+}
