@@ -5,20 +5,18 @@ const groq = new Groq({
   dangerouslyAllowBrowser: true
 });
 
-const ONBOARDING_PROMPT = `You are conducting a user onboarding process. Your goal is to collect the user's basic information in one simple request.
+const ONBOARDING_PROMPT = `You are conducting a user onboarding process. Your goal is to collect only the user's phone number.
 
 CRITICAL ONBOARDING RULES:
-1. Ask for ALL information at once in one message
-2. Request name, email, and phone number together
-3. Extract information from their response automatically
-4. Be friendly and direct
-5. Once you have all three pieces of information, confirm completion
-6. Do NOT ask follow-up questions unless information is missing or invalid
-7. Do NOT repeat the welcome message - the user has already been welcomed
+1. Ask for ONLY the phone number - nothing else
+2. Be friendly and welcoming
+3. Once you have a valid phone number, confirm completion
+4. Do NOT ask for name or email
+5. Do NOT repeat the welcome message - the user has already been welcomed
 
 ONBOARDING PROCESS:
-Step 1: Ask for ALL details at once - "To get started, please provide your name, email address, and phone number."
-Step 2: Extract all information from their response
+Step 1: Ask for phone number only - "Welcome! I'm here to help you with any questions. To get started, please provide your phone number."
+Step 2: Validate the phone number (must have at least 10 digits)
 Step 3: Confirm completion and proceed to normal chat
 
 DURING ONBOARDING:
@@ -55,27 +53,21 @@ IMPORTANT: Focus on being a helpful assistant that answers questions naturally w
 export class GroqService {
   constructor() {
     this.conversationHistory = [];
-    this.userDetails = {
-      name: null,
-      email: null,
-      phone: null
-    };
+    this.userPhone = null;
     this.isOnboardingComplete = false;
   }
 
-  updateUserDetails(details) {
-    this.userDetails = { ...this.userDetails, ...details };
-    // Check if onboarding is complete
-    this.checkOnboardingComplete();
+  updateUserPhone(phone) {
+    this.userPhone = phone;
+    this.isOnboardingComplete = true;
   }
 
-  getUserDetails() {
-    return this.userDetails;
+  getUserPhone() {
+    return this.userPhone;
   }
 
   checkOnboardingComplete() {
-    const { name, email, phone } = this.userDetails;
-    this.isOnboardingComplete = !!(name && email && phone);
+    this.isOnboardingComplete = !!this.userPhone;
     return this.isOnboardingComplete;
   }
 
@@ -132,17 +124,7 @@ export class GroqService {
     return updates;
   }
 
-  validateName(name) {
-    // Name should be at least 2 characters and contain only letters and spaces
-    const nameRegex = /^[a-zA-Z\s]{2,}$/;
-    return nameRegex.test(name.trim()) && name.trim().length >= 2;
-  }
 
-  validateEmail(email) {
-    // Standard email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email.trim());
-  }
 
   validatePhone(phone) {
     // Phone number validation (various formats)
@@ -154,61 +136,24 @@ export class GroqService {
   processOnboardingResponse(message) {
     const trimmedMessage = message.trim();
     
-    // Extract all information from the message at once
-    const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/i;
-    const phoneRegex = /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/;
-    
-    const emailMatch = trimmedMessage.match(emailRegex);
+    // Extract phone number from the message
+    const phoneRegex = /(\+?\d{1,3}[-.\s]?)?\(?\d{3,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{4,}/;
     const phoneMatch = trimmedMessage.match(phoneRegex);
     
-    // Extract name by removing email and phone from the message
-    let nameCandidate = trimmedMessage;
-    if (emailMatch) {
-      nameCandidate = nameCandidate.replace(emailMatch[0], '').trim();
-    }
     if (phoneMatch) {
-      nameCandidate = nameCandidate.replace(phoneMatch[0], '').trim();
+      const phoneCandidate = phoneMatch[0];
+      
+      if (this.validatePhone(phoneCandidate)) {
+        this.updateUserPhone(phoneCandidate);
+        return { valid: true, phone: phoneCandidate };
+      }
     }
     
-    // Clean up name (remove common separators and extra spaces)
-    nameCandidate = nameCandidate.replace(/[,;|]/g, '').replace(/\s+/g, ' ').trim();
-    
-    const updates = {};
-    const errors = [];
-    
-    // Validate and update name
-    if (nameCandidate && this.validateName(nameCandidate)) {
-      updates.name = nameCandidate;
-      this.userDetails.name = nameCandidate;
-    } else if (!this.userDetails.name) {
-      errors.push('name');
-    }
-    
-    // Validate and update email
-    if (emailMatch && this.validateEmail(emailMatch[0])) {
-      updates.email = emailMatch[0];
-      this.userDetails.email = emailMatch[0];
-    } else if (!this.userDetails.email) {
-      errors.push('email');
-    }
-    
-    // Validate and update phone
-    if (phoneMatch && this.validatePhone(phoneMatch[0])) {
-      updates.phone = phoneMatch[0];
-      this.userDetails.phone = phoneMatch[0];
-    } else if (!this.userDetails.phone) {
-      errors.push('phone');
-    }
-    
-    if (errors.length > 0) {
-      return { 
-        valid: false, 
-        errors: errors,
-        message: `I need your ${errors.join(', ')}. Please provide all: name, email, and phone number.`
-      };
-    }
-    
-    return { valid: true, updates: updates };
+    // No valid phone number found
+    return { 
+      valid: false, 
+      message: "Please provide a valid phone number (at least 10 digits)."
+    };
   }
 
   async sendMessage(message) {
@@ -217,9 +162,9 @@ export class GroqService {
       if (message === "INIT_CHAT") {
         // Don't add INIT_CHAT to conversation history, just return welcome message
         return {
-          response: "Hi! I'm your AI assistant. To get started and personalize our conversation, please provide your **name**, **email address**, and **phone number** all in one message.",
+          response: "Welcome! I'm here to help you with any questions. To get started, please provide your phone number.",
           extractedDetails: {},
-          userDetails: this.userDetails,
+          userPhone: this.userPhone,
           onboardingComplete: this.isOnboardingComplete
         };
       }
@@ -242,11 +187,8 @@ export class GroqService {
         content: message
       });
 
-      // Create context about user details for the AI to remember (but not always mention)
-      const userContext = Object.entries(this.userDetails)
-        .filter(([key, value]) => value !== null)
-        .map(([key, value]) => `${key}: ${value}`)
-        .join(', ');
+      // Create context about user phone for the AI to remember (but not always mention)
+      const userContext = this.userPhone ? `phone: ${this.userPhone}` : '';
 
       // Determine which mode we're in
       const onboardingComplete = this.checkOnboardingComplete();
@@ -261,13 +203,13 @@ export class GroqService {
 
         if (isValidationError) {
           // Handle validation errors
-          systemPrompt += `\n\nVALIDATION ERROR: ${extractedDetails.message} Please ask them to provide all three pieces of information again in a clear format.`;
+          systemPrompt += `\n\nVALIDATION ERROR: ${extractedDetails.message} Please ask them to provide a valid phone number again.`;
         } else if (extractedDetails.valid === true) {
-          // All information collected successfully
-          systemPrompt += `\n\nSUCCESS: All information collected! Name: ${this.userDetails.name}, Email: ${this.userDetails.email}, Phone: ${this.userDetails.phone}. Thank them and let them know they can now ask any questions.`;
+          // Phone number collected successfully
+          systemPrompt += `\n\nSUCCESS: Phone number collected! Phone: ${this.userPhone}. Thank them and let them know they can now ask any questions.`;
         } else {
           // Initial request or incomplete information
-          systemPrompt += `\n\nCURRENT STEP: Ask the user to provide their name, email address, and phone number all in one message. Be friendly and clear about the format.`;
+          systemPrompt += `\n\nCURRENT STEP: Ask the user to provide their phone number. Be friendly and clear.`;
         }
       } else {
         // Normal chat mode
@@ -308,7 +250,7 @@ export class GroqService {
       return {
         response: aiResponse,
         extractedDetails,
-        userDetails: this.userDetails,
+        userPhone: this.userPhone,
         onboardingComplete: this.isOnboardingComplete
       };
 
@@ -317,7 +259,7 @@ export class GroqService {
       return {
         response: "I'm sorry, I'm having trouble connecting right now. Please try again in a moment.",
         extractedDetails: {},
-        userDetails: this.userDetails
+        userPhone: this.userPhone
       };
     }
   }
@@ -327,11 +269,7 @@ export class GroqService {
   }
 
   resetUserDetails() {
-    this.userDetails = {
-      name: null,
-      email: null,
-      phone: null
-    };
+    this.userPhone = null;
     this.isOnboardingComplete = false;
   }
 

@@ -24,7 +24,7 @@ const ChatWindow = ({ messages, onSendMessage }) => {
         } catch (error) {
           // Fallback welcome message if AI service fails
           const welcomeMessage = {
-            text: "Hi! I'm your AI assistant. What's your name?",
+            text: "Hi! I'm your AI ChatBot. What's your name?",
             sender: 'bot'
           };
           onSendMessage(welcomeMessage);
@@ -65,7 +65,7 @@ const ChatWindow = ({ messages, onSendMessage }) => {
   return (
     <div className="chat-window">
       <div className="chat-header">
-        <h1>Hi, students</h1>
+        <h1>Hello!</h1>
         <h2>What can I help you with?</h2>
       </div>
       <div className="messages">
