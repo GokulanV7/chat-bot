@@ -5,28 +5,21 @@ const groq = new Groq({
   dangerouslyAllowBrowser: true
 });
 
-const ONBOARDING_PROMPT = `You are conducting a user onboarding process. Your goal is to collect only the user's phone number.
+const ONBOARDING_PROMPT = `You are conducting a user onboarding process. Your goal is to collect only the user's phone number and immediately switch to normal conversation.
 
 CRITICAL ONBOARDING RULES:
 1. Ask for ONLY the phone number - nothing else
-2. Be friendly and welcoming
-3. Once you have a valid phone number, confirm completion
-4. Do NOT ask for name or email
-5. Do NOT repeat the welcome message - the user has already been welcomed
+2. Once you receive a valid phone number, IMMEDIATELY thank them and tell them you're ready to help
+3. Do NOT ask follow-up questions about the phone number
+4. Do NOT ask what they want to know about phone numbers
+5. Do NOT repeat the welcome message
 
 ONBOARDING PROCESS:
 Step 1: Ask for phone number only - "Welcome! I'm here to help you with any questions. To get started, please provide your phone number."
-Step 2: Validate the phone number (must have at least 10 digits)
-Step 3: Confirm completion and proceed to normal chat
+Step 2: When they provide phone number, say: "Thank you for sharing! Let me know your questions - I'm here to help you."
+Step 3: STOP onboarding - switch to normal helpful conversation
 
-DURING ONBOARDING:
-- If they ask other questions, say: "Let's complete the setup first. [Ask the current missing information]"
-- Be brief and focused
-- Only acknowledge what they directly tell you
-- Move through the steps one by one
-- Do NOT send welcome messages or greetings
-
-DO NOT extract or assume information from their messages. Only record what they directly provide as answers to your specific questions.`;
+CRITICAL: After receiving the phone number, DO NOT ask any questions about phone numbers or what they want to know. Just thank them and wait for their actual questions.`;
 
 const NORMAL_CHAT_PROMPT = `You are a friendly and helpful AI assistant. You have the user's basic information stored and can access it when needed.
 
@@ -90,66 +83,56 @@ export class GroqService {
     return personalInfoQuestions.some(pattern => pattern.test(message));
   }
 
-  manuallyUpdateUserDetail(field, value) {
-    const updates = { [field]: value };
-    this.updateUserDetails(updates);
-    return updates;
-  }
-
   extractUserDetails(message) {
-    // During onboarding, we don't auto-extract. We wait for the AI to manually process responses.
-    if (!this.isOnboardingComplete) {
-      return {};
-    }
-
-    // Only auto-extract after onboarding is complete (for future conversations)
-    const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/;
-    const phoneRegex = /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/;
-    
-    const emailMatch = message.match(emailRegex);
-    const phoneMatch = message.match(phoneRegex);
-    
-    const updates = {};
-    if (emailMatch && !this.userDetails.email) {
-      updates.email = emailMatch[0];
-    }
-    if (phoneMatch && !this.userDetails.phone) {
-      updates.phone = phoneMatch[0];
-    }
-
-    if (Object.keys(updates).length > 0) {
-      this.updateUserDetails(updates);
-    }
-
-    return updates;
+    // No auto-extraction needed in phone-only system
+    return {};
   }
 
 
 
   validatePhone(phone) {
-    // Phone number validation (various formats)
-    const phoneRegex = /^[+]?[1-9][\d]{0,15}$|^[+]?[()]?[\d\s-()]{10,}$/;
-    const cleanPhone = phone.replace(/[\s-()]/g, '');
-    return cleanPhone.length >= 10 && phoneRegex.test(phone);
+    // Phone number validation - simply check if we have at least 10 digits
+    const cleanPhone = phone.replace(/[^\d]/g, ''); // Remove all non-digits
+    return cleanPhone.length >= 10;
   }
 
   processOnboardingResponse(message) {
     const trimmedMessage = message.trim();
+    console.log('Processing onboarding message:', trimmedMessage);
     
-    // Extract phone number from the message
-    const phoneRegex = /(\+?\d{1,3}[-.\s]?)?\(?\d{3,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{4,}/;
+    // Extract phone number from the message - look for any sequence of 10+ digits
+    const phoneRegex = /\d{10,}/;
     const phoneMatch = trimmedMessage.match(phoneRegex);
+    console.log('Phone match found:', phoneMatch);
+    
+    // Also try to match common phone formats
+    if (!phoneMatch) {
+      const digitsOnly = trimmedMessage.replace(/\D/g, '');
+      console.log('Digits only from message:', digitsOnly);
+      if (digitsOnly.length >= 10) {
+        console.log('Found phone via digits extraction:', digitsOnly);
+        const phoneCandidate = digitsOnly;
+        if (this.validatePhone(phoneCandidate)) {
+          this.updateUserPhone(phoneCandidate);
+          console.log('Phone validated and updated via digits extraction:', phoneCandidate);
+          return { valid: true, phone: phoneCandidate };
+        }
+      }
+    }
     
     if (phoneMatch) {
       const phoneCandidate = phoneMatch[0];
+      console.log('Phone candidate:', phoneCandidate);
       
       if (this.validatePhone(phoneCandidate)) {
         this.updateUserPhone(phoneCandidate);
+        console.log('Phone validated and updated successfully:', phoneCandidate, 'Onboarding complete:', this.isOnboardingComplete);
         return { valid: true, phone: phoneCandidate };
       }
     }
     
     // No valid phone number found
+    console.log('No valid phone number found in message:', trimmedMessage);
     return { 
       valid: false, 
       message: "Please provide a valid phone number (at least 10 digits)."
@@ -169,16 +152,41 @@ export class GroqService {
         };
       }
 
+      // DIRECT PHONE NUMBER CHECK - bypass all other logic if phone detected
+      if (!this.isOnboardingComplete) {
+        const digitsOnly = message.replace(/\D/g, '');
+        console.log('Checking for phone in message:', message, 'Digits found:', digitsOnly);
+        
+        if (digitsOnly.length >= 10) {
+          console.log('Phone number detected, completing onboarding');
+          this.updateUserPhone(digitsOnly);
+          
+          // Add user message to history
+          this.conversationHistory.push({
+            role: 'user',
+            content: message
+          });
+          
+          // Return the exact thank you message
+          return {
+            response: "Thank you for sharing! Let me know your questions - I'm here to help you.",
+            extractedDetails: { valid: true, phone: digitsOnly },
+            userPhone: this.userPhone,
+            onboardingComplete: this.isOnboardingComplete
+          };
+        }
+      }
+
       // Handle onboarding responses manually
       let extractedDetails = {};
       
       if (!this.checkOnboardingComplete()) {
         // Process the response based on what we're currently asking for
         extractedDetails = this.processOnboardingResponse(message);
-        this.checkOnboardingComplete(); // Update completion status
+        console.log('Onboarding result:', extractedDetails, 'Phone:', this.userPhone, 'Complete:', this.isOnboardingComplete);
       } else {
-        // Normal mode - extract details if any
-        extractedDetails = this.extractUserDetails(message);
+        // Normal mode - no extraction needed
+        extractedDetails = {};
       }
 
       // Add user message to conversation history
@@ -190,7 +198,7 @@ export class GroqService {
       // Create context about user phone for the AI to remember (but not always mention)
       const userContext = this.userPhone ? `phone: ${this.userPhone}` : '';
 
-      // Determine which mode we're in
+      // Determine which mode we're in AFTER processing the response
       const onboardingComplete = this.checkOnboardingComplete();
       let systemPrompt;
 
@@ -205,11 +213,16 @@ export class GroqService {
           // Handle validation errors
           systemPrompt += `\n\nVALIDATION ERROR: ${extractedDetails.message} Please ask them to provide a valid phone number again.`;
         } else if (extractedDetails.valid === true) {
-          // Phone number collected successfully
-          systemPrompt += `\n\nSUCCESS: Phone number collected! Phone: ${this.userPhone}. Thank them and let them know they can now ask any questions.`;
+          // Phone number collected successfully - FORCE the exact response
+          return {
+            response: "Thank you for sharing! Let me know your questions - I'm here to help you.",
+            extractedDetails,
+            userPhone: this.userPhone,
+            onboardingComplete: this.isOnboardingComplete
+          };
         } else {
           // Initial request or incomplete information
-          systemPrompt += `\n\nCURRENT STEP: Ask the user to provide their phone number. Be friendly and clear.`;
+          systemPrompt += `\n\nCURRENT STEP: Ask the user to provide their phone number. Say: "Welcome! I'm here to help you with any questions. To get started, please provide your phone number."`;
         }
       } else {
         // Normal chat mode
